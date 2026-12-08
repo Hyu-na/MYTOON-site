@@ -1129,10 +1129,39 @@ header {
 .deepstorage-fallback { padding:12px 14px; color:#aaa; font-size:12px; border-top:1px solid #333; }
 @media(max-width:600px){ .deepstorage-panel{padding:14px}.deepstorage-frame{height:420px}.deepstorage-open{width:100%} }
 
+
+/* MYTOON membership gate: keep the library hidden until Supabase confirms approval. */
+body.mytoon-locked > header,
+body.mytoon-locked > main,
+body.mytoon-locked > #reader,
+body.mytoon-locked > #cloudBar,
+body.mytoon-locked > .modal { display:none !important; }
+#mytoonAccessGate { position:fixed; inset:0; z-index:99999; display:flex; align-items:center; justify-content:center; padding:22px; background:#111; }
+#mytoonAccessGate .gate-card { width:min(440px,100%); padding:26px; border:1px solid #333; border-radius:16px; background:#1b1b1b; box-shadow:0 20px 70px rgba(0,0,0,.5); }
+#mytoonAccessGate h1 { font-size:26px; margin-bottom:8px; }
+#mytoonAccessGate p { color:#aaa; font-size:14px; line-height:1.5; margin-bottom:16px; }
+#mytoonAccessGate input { width:100%; padding:12px; margin:6px 0; border:1px solid #444; border-radius:8px; background:#222; color:#fff; }
+#mytoonAccessGate .gate-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+#mytoonAccessGate .gate-actions button { flex:1; min-width:120px; }
+#mytoonGateMessage { margin-top:12px; color:#ffcf70; font-size:13px; line-height:1.45; }
+
 </style>
 </head>
 
-<body>
+<body class="mytoon-locked">
+<div id="mytoonAccessGate">
+  <div class="gate-card">
+    <h1>MYTOON</h1>
+    <p>Sign in to access the shared comic library. New accounts must be approved by the administrator.</p>
+    <input id="gateEmail" type="email" autocomplete="email" placeholder="Email address">
+    <input id="gatePassword" type="password" autocomplete="current-password" placeholder="Password">
+    <div class="gate-actions">
+      <button class="primary" type="button" onclick="mytoonGateSignIn()">Sign in</button>
+      <button class="secondary" type="button" onclick="mytoonGateSignUp()">Request an account</button>
+    </div>
+    <div id="mytoonGateMessage">Please sign in or request access.</div>
+  </div>
+</div>
 
 <!-- =========================================================
 HEADER
@@ -1217,13 +1246,22 @@ HOME
                 <h2>☁ DeepStorage Collection</h2>
                 <p>Your shared comic folder, connected to MYTOON.</p>
             </div>
-            <a class="deepstorage-open" href="https://deepstorage.dev/bloom" target="_blank" rel="noopener noreferrer">Open full collection ↗</a>
+            <a class="deepstorage-open" id="deepStorageOpenLink" href="#" target="_blank" rel="noopener noreferrer">Open full collection ↗</a>
+        </div>
+        <div id="deepStorageAdminSettings" style="display:none;margin-top:14px;padding:14px;border:1px solid #444;border-radius:10px;background:#171717;">
+            <strong style="display:block;margin-bottom:8px;">Administrator settings</strong>
+            <label for="deepStorageUrlInput" style="display:block;color:#aaa;font-size:12px;margin-bottom:6px;">DeepStorage folder address</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input id="deepStorageUrlInput" type="url" placeholder="https://deepstorage.dev/your-folder" style="flex:1;min-width:220px;padding:11px;border:1px solid #444;border-radius:8px;background:#222;color:#fff;">
+                <button id="saveDeepStorageUrlButton" class="primary" type="button" onclick="saveDeepStorageUrl()">Save link</button>
+            </div>
+            <p id="deepStorageSettingsStatus" style="margin-top:8px;font-size:12px;color:#aaa;">Only you can change this address.</p>
         </div>
         <div class="deepstorage-frame-wrap">
-            <iframe class="deepstorage-frame" src="https://deepstorage.dev/bloom" title="MYTOON DeepStorage shared folder" loading="lazy" referrerpolicy="no-referrer">
+            <iframe class="deepstorage-frame" src="about:blank" id="deepStorageFrame" title="MYTOON DeepStorage shared folder" loading="lazy" referrerpolicy="no-referrer">
                 Your browser does not support embedded pages. Use the Open full collection button above.
             </iframe>
-            <div class="deepstorage-fallback">If the folder does not appear here, DeepStorage may block embedding. Use <a href="https://deepstorage.dev/bloom" target="_blank" rel="noopener noreferrer" style="color:#fff;text-decoration:underline">Open full collection</a> instead.</div>
+            <div class="deepstorage-fallback">If the folder does not appear here, DeepStorage may block embedding. Use <a id="deepStorageFallbackLink" href="#" target="_blank" rel="noopener noreferrer" style="color:#fff;text-decoration:underline">Open full collection</a> instead.</div>
         </div>
     </section>
 
@@ -1450,8 +1488,6 @@ CLOUD SYNC
 <div id="cloudBar" style="position:fixed;left:15px;bottom:15px;z-index:5001;background:#1b1b1b;border:1px solid #333;border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:8px;box-shadow:0 5px 25px rgba(0,0,0,.45);font-size:12px;">
     <span id="cloudStatus">☁ Local only</span>
     <button id="cloudLoginButton" class="small-button" type="button" onclick="openCloudAuth()">Cloud login</button>
-    <button id="cloudSyncButton" class="small-button" type="button" onclick="syncNow()" style="display:none">Sync</button>
-    <button id="cloudRestoreButton" class="small-button" type="button" onclick="restoreCloudNow()" style="display:none">Restore cloud</button>
     <button id="cloudLogoutButton" class="small-button" type="button" onclick="cloudLogout()" style="display:none">Logout</button>
 </div>
 
@@ -1881,8 +1917,8 @@ GlobalWorkerOptions.workerSrc =
    Use ONLY the publishable/anon key in browser code. NEVER use
    a service_role/secret key here.
 ========================================================= */
-const SUPABASE_URL = "https://vyvaqapdfoqzsekclorp.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_PVrX1nQCxH_ZwdC7LLgSTQ_0nLsRZyn";
+const SUPABASE_URL = "https://ctzdyqobogjctzgbcrvr.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_un6d6rhQ7l5M5Yr-boN36A_ivdWoZns";
 const CLOUD_BUCKET = "mytoon-files";
 const CLOUD_ENABLED =
     SUPABASE_URL.startsWith("https://") &&
@@ -1963,34 +1999,151 @@ async function getCloudUser() {
     return data?.user || null;
 }
 
-async function updateCloudUI() {
-    const login = document.getElementById("cloudLoginButton");
-    const sync = document.getElementById("cloudSyncButton");
-    const logout = document.getElementById("cloudLogoutButton");
-    const restore = document.getElementById("cloudRestoreButton");
-    if (!CLOUD_ENABLED || !supabaseClient) {
-        setCloudStatus("☁ Local only");
-        if (login) login.style.display = "inline-flex";
-        if (sync) sync.style.display = "none";
-        if (logout) logout.style.display = "none";
-        if (restore) restore.style.display = "none";
-        return;
-    }
-    const user = await getCloudUser();
-    if (!user) {
-        setCloudStatus("☁ Not signed in");
-        if (login) login.style.display = "inline-flex";
-        if (sync) sync.style.display = "none";
-        if (logout) logout.style.display = "none";
-        if (restore) restore.style.display = "none";
-    } else {
-        setCloudStatus(`☁ ${user.email || "Cloud"}`, true);
-        if (login) login.style.display = "none";
-        if (sync) sync.style.display = "inline-flex";
-        if (logout) logout.style.display = "inline-flex";
-        if (restore) restore.style.display = "inline-flex";
+async function getMytoonProfile(user) {
+    if (!user || !supabaseClient) return null;
+    const { data, error } = await supabaseClient
+        .from("profiles")
+        .select("status,role")
+        .eq("id", user.id)
+        .maybeSingle();
+    if (error) throw error;
+    return data || null;
+}
+
+function setGateMessage(message, isError=false) {
+    const el = document.getElementById("mytoonGateMessage");
+    if (el) {
+        el.textContent = message;
+        el.style.color = isError ? "#ff8b8b" : "#ffcf70";
     }
 }
+
+function applyDeepStorageUrl(url) {
+    const safeUrl = String(url || "").trim();
+    const frame = document.getElementById("deepStorageFrame");
+    const open = document.getElementById("deepStorageOpenLink");
+    const fallback = document.getElementById("deepStorageFallbackLink");
+    if (!/^https:\/\//i.test(safeUrl)) return false;
+    if (frame) frame.src = safeUrl;
+    if (open) open.href = safeUrl;
+    if (fallback) fallback.href = safeUrl;
+    const input = document.getElementById("deepStorageUrlInput");
+    if (input) input.value = safeUrl;
+    return true;
+}
+
+async function loadDeepStorageSettings() {
+    const { data, error } = await supabaseClient
+        .from("mytoon_settings")
+        .select("deepstorage_url")
+        .eq("id", 1)
+        .maybeSingle();
+    if (error) throw error;
+    if (data?.deepstorage_url) applyDeepStorageUrl(data.deepstorage_url);
+}
+
+window.saveDeepStorageUrl = async function saveDeepStorageUrl() {
+    const input = document.getElementById("deepStorageUrlInput");
+    const status = document.getElementById("deepStorageSettingsStatus");
+    const button = document.getElementById("saveDeepStorageUrlButton");
+    const url = String(input?.value || "").trim();
+    if (!/^https:\/\/deepstorage\.dev\//i.test(url)) {
+        if (status) status.textContent = "Enter a valid DeepStorage folder link beginning with https://deepstorage.dev/";
+        return;
+    }
+    if (button) button.disabled = true;
+    try {
+        const { error } = await supabaseClient
+            .from("mytoon_settings")
+            .update({ deepstorage_url: url, updated_at: new Date().toISOString() })
+            .eq("id", 1);
+        if (error) throw error;
+        applyDeepStorageUrl(url);
+        if (status) status.textContent = "Link saved. MYTOON is now using the new folder address.";
+    } catch (error) {
+        if (status) status.textContent = "Could not save: " + (error?.message || String(error));
+    } finally {
+        if (button) button.disabled = false;
+    }
+};
+
+async function updateCloudUI() {
+    const login = document.getElementById("cloudLoginButton");
+    const logout = document.getElementById("cloudLogoutButton");
+    const gate = document.getElementById("mytoonAccessGate");
+    const settings = document.getElementById("deepStorageAdminSettings");
+    document.body.classList.add("mytoon-locked");
+    if (gate) gate.style.display = "flex";
+    if (settings) settings.style.display = "none";
+
+    if (!CLOUD_ENABLED || !supabaseClient) {
+        setCloudStatus("☁ Authentication unavailable");
+        setGateMessage("MYTOON sign-in is not configured. Please contact the administrator.", true);
+        return;
+    }
+
+    try {
+        const user = await getCloudUser();
+        if (!user) {
+            setCloudStatus("☁ Not signed in");
+            if (login) login.style.display = "inline-flex";
+            if (logout) logout.style.display = "none";
+            setGateMessage("Please sign in or request an account.");
+            return;
+        }
+
+        const profile = await getMytoonProfile(user);
+        if (!profile || profile.status !== "approved") {
+            setCloudStatus("☁ Awaiting approval");
+            if (login) login.style.display = "none";
+            if (logout) logout.style.display = "inline-flex";
+            setGateMessage(profile?.status === "rejected"
+                ? "Your access request was not approved. Contact the administrator if you think this is a mistake."
+                : profile?.status === "banned"
+                    ? "This account no longer has access to MYTOON."
+                    : "Your account is registered and waiting for the administrator's approval.");
+            return;
+        }
+
+        document.body.classList.remove("mytoon-locked");
+        if (gate) gate.style.display = "none";
+        if (login) login.style.display = "none";
+        if (logout) logout.style.display = "inline-flex";
+        setCloudStatus(`☁ ${user.email || "Approved member"}`, true);
+        if (profile.role === "admin") {
+            if (settings) settings.style.display = "block";
+        }
+        await loadDeepStorageSettings();
+    } catch (error) {
+        console.error("MYTOON access check failed:", error);
+        setGateMessage("Could not verify your account permissions. Please try again. " + (error?.message || ""), true);
+    }
+}
+
+window.mytoonGateSignIn = async function() {
+    if (!supabaseClient) return setGateMessage("Authentication is not configured.", true);
+    const email = document.getElementById("gateEmail")?.value.trim();
+    const password = document.getElementById("gatePassword")?.value || "";
+    if (!email || !password) return setGateMessage("Enter your email and password.", true);
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) return setGateMessage(error.message, true);
+    await updateCloudUI();
+};
+
+window.mytoonGateSignUp = async function() {
+    if (!supabaseClient) return setGateMessage("Authentication is not configured.", true);
+    const email = document.getElementById("gateEmail")?.value.trim();
+    const password = document.getElementById("gatePassword")?.value || "";
+    if (!email || password.length < 6) return setGateMessage("Enter an email and a password of at least 6 characters.", true);
+    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+    if (error) return setGateMessage(error.message, true);
+    if (data.session) {
+        await updateCloudUI();
+        setGateMessage("Account created. It will remain locked until the administrator approves it.");
+    } else {
+        setGateMessage("Account request created. Check your email if confirmation is enabled. Access will remain locked until approval.");
+    }
+};
 
 function blobFromUnknown(value) {
     if (!value) return null;
@@ -2150,6 +2303,10 @@ window.syncNow = async function syncNow() {
     if (cloudSyncRunning) return;
     const user = await getCloudUser();
     if (!user) return openCloudAuth();
+    const profile = await getMytoonProfile(user);
+    if (!profile || profile.status !== "approved" || profile.role !== "admin") {
+        return alert("Only the MYTOON administrator can upload or modify the shared cloud library.");
+    }
 
     cloudSyncRunning = true;
     setCloudStatus("☁ Uploading local library…");
@@ -2174,6 +2331,8 @@ window.restoreCloudNow = async function restoreCloudNow() {
     if (!supabaseClient) return cloudError("Cloud is not configured.");
     const user = await getCloudUser();
     if (!user) return openCloudAuth();
+    const profile = await getMytoonProfile(user);
+    if (!profile || profile.status !== "approved") return alert("Your MYTOON account is not approved yet.");
     if (cloudSyncRunning) return;
     cloudSyncRunning = true;
     try {
@@ -2205,7 +2364,11 @@ async function pushLocalToCloud(userId) {
         const payload = await uploadSeriesFiles(userId, series.cloudId, series);
         await dbPut("series", series);
         const { error } = await supabaseClient.from("mytoon_series").upsert({
-            id: series.cloudId, user_id: userId, data: payload, updated_at: new Date().toISOString()
+            id: series.cloudId,
+            title: payload.title || "Untitled",
+            description: payload.description || "",
+            data: payload,
+            updated_at: new Date().toISOString()
         }, { onConflict: "id" });
         if (error) throw error;
 
@@ -2213,7 +2376,13 @@ async function pushLocalToCloud(userId) {
             const cp = await uploadChapterFiles(userId, chapter.cloudId, chapter);
             await dbPut("chapters", chapter);
             const { error: ce } = await supabaseClient.from("mytoon_chapters").upsert({
-                id: chapter.cloudId, user_id: userId, series_id: series.cloudId, data: cp, updated_at: new Date().toISOString()
+                id: chapter.cloudId,
+                series_id: series.cloudId,
+                title: cp.title || "Untitled",
+                chapter_number: Number(chapter.order || 0),
+                content_type: cp.type === "pdf" ? "pdf" : "images",
+                data: cp,
+                updated_at: new Date().toISOString()
             }, { onConflict: "id" });
             if (ce) throw ce;
         }
@@ -2225,14 +2394,12 @@ async function pullCloudToLocal(userId) {
 
     const { data: cloudSeries, error: se } = await supabaseClient
         .from("mytoon_series")
-        .select("id,user_id,data,updated_at")
-        .eq("user_id", userId);
+        .select("id,data,updated_at");
     if (se) throw se;
 
     const { data: cloudChapters, error: ce } = await supabaseClient
         .from("mytoon_chapters")
-        .select("id,user_id,series_id,data,updated_at")
-        .eq("user_id", userId);
+        .select("id,series_id,data,updated_at");
     if (ce) throw ce;
 
     // IMPORTANT:
@@ -6098,7 +6265,6 @@ async function deleteCloudStory(series, chapters, userId) {
             .from("mytoon_chapters")
             .select("id,series_id,data")
             .eq("id", chapter.cloudId)
-            .eq("user_id", userId)
             .maybeSingle();
 
         if (error) throw error;
@@ -6123,7 +6289,6 @@ async function deleteCloudStory(series, chapters, userId) {
     const { error: chapterDeleteError } = await supabaseClient
         .from("mytoon_chapters")
         .delete()
-        .eq("user_id", userId)
         .eq("series_id", series.cloudId);
 
     if (chapterDeleteError) throw chapterDeleteError;
@@ -6132,7 +6297,6 @@ async function deleteCloudStory(series, chapters, userId) {
     const { error: seriesDeleteError } = await supabaseClient
         .from("mytoon_series")
         .delete()
-        .eq("user_id", userId)
         .eq("id", series.cloudId);
 
     if (seriesDeleteError) throw seriesDeleteError;
@@ -6143,7 +6307,7 @@ async function() {
 
     const confirmed =
         confirm(
-            "Delete this story and ALL its chapters from this device AND the cloud?"
+            "Delete this story and all its chapters from this device? The shared cloud copy is removed only by the administrator."
         );
 
     if (!confirmed) return;
@@ -6160,7 +6324,8 @@ async function() {
         // If the story is cloud-linked, remove it from Supabase first.
         // This prevents the next cloud restore from bringing it back.
         const user = await getCloudUser();
-        if (supabaseClient && user && series.cloudId) {
+        const profile = user ? await getMytoonProfile(user) : null;
+        if (supabaseClient && user && profile?.status === "approved" && profile?.role === "admin" && series.cloudId) {
             setCloudStatus("☁ Deleting story from cloud…");
             await deleteCloudStory(series, chapters, user.id);
         }
@@ -6408,38 +6573,17 @@ async function init() {
 
         await openDatabase();
 
-        // Restore the cloud library into this device's IndexedDB when a user
-        // is already signed in. This is what makes a fresh device/browser
-        // populate its local MYTOON library from Supabase.
+        // Verify membership before revealing the library. Comics are loaded from
+        // the administrator-configured DeepStorage folder, not copied into Supabase.
         if (supabaseClient) {
-            const user = await getCloudUser();
-            if (user) {
-                try {
-                    setCloudStatus("☁ Downloading cloud library…");
-                    await pullCloudToLocal(user.id);
-                } catch (cloudError) {
-                    console.warn("MYTOON cloud restore failed:", cloudError);
-                    setCloudStatus("☁ Cloud restore failed");
+            await updateCloudUI();
+            supabaseClient.auth.onAuthStateChange((event) => {
+                if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
+                    Promise.resolve().then(() => updateCloudUI());
                 }
-            }
-
-            supabaseClient.auth.onAuthStateChange((event, session) => {
-                setTimeout(async () => {
-                    await updateCloudUI();
-                    if (event === "SIGNED_IN" && session?.user) {
-                        try {
-                            setCloudStatus("☁ Downloading cloud library…");
-                            await pullCloudToLocal(session.user.id);
-                            await renderLibrary(document.getElementById("search")?.value || "");
-                            setCloudStatus(`☁ ${session.user.email || "Cloud"}`, true);
-                        } catch (cloudError) {
-                            console.error("MYTOON cloud restore failed:", cloudError);
-                            setCloudStatus("☁ Cloud restore failed");
-                            alert("Cloud restore failed: " + (cloudError?.message || cloudError));
-                        }
-                    }
-                }, 0);
             });
+        } else {
+            await updateCloudUI();
         }
 
         applyMosaic();
